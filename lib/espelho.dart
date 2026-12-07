@@ -247,6 +247,36 @@ const tabelaMapaProdutosCodigos = EspelhoTabela(
   indices: ['produto_id', 'UPPER(TRIM(codigo))'],
 );
 
+/// `contagem_vendas_aguardando` — venda que o TOTVS ainda não baixou do
+/// saldo. Escrita pelo upload do dashboard; dezenas de linhas no máximo, por
+/// isso sem impressão digital (baixar inteira custa menos que errar o número
+/// da prateleira).
+const tabelaVendasAguardando = EspelhoTabela(
+  nome: 'contagem_vendas_aguardando',
+  colunas: [
+    ColunaEspelho('codigo', TipoColuna.texto),
+    ColunaEspelho('vendido', TipoColuna.numero),
+  ],
+  indices: ['UPPER(TRIM(codigo))'],
+);
+
+/// `inventario_cicli` — o histórico das contagens físicas (nunca é apagado).
+/// É dele que sai a "última contagem" de verdade; a coluna homônima de
+/// `estoque_mestre` é a hora do upload da planilha.
+///
+/// A tabela só cresce (uma linha por contagem), então `MAX(id)` muda a cada
+/// contagem nova e custa uma leitura só no Turso — `COUNT(*)` varreria tudo.
+const tabelaInventarioCicli = EspelhoTabela(
+  nome: 'inventario_cicli',
+  colunas: [
+    ColunaEspelho('produto_id', TipoColuna.texto),
+    ColunaEspelho('data_contagem', TipoColuna.texto),
+    ColunaEspelho('contado_em', TipoColuna.texto),
+  ],
+  indices: ['UPPER(TRIM(produto_id))'],
+  sqlImpressao: 'SELECT IFNULL(MAX(id), 0) AS f0 FROM inventario_cicli',
+);
+
 /// As tabelas espelhadas, na ordem em que são baixadas: o saldo primeiro,
 /// que é o que a tela do produto mostra em destaque.
 const List<EspelhoTabela> tabelasEspelho = [
@@ -254,6 +284,8 @@ const List<EspelhoTabela> tabelasEspelho = [
   tabelaMapaProdutos,
   tabelaMapaProdutosCodigos,
   tabelaValidadeLotes,
+  tabelaVendasAguardando,
+  tabelaInventarioCicli,
 ];
 
 /// Nome da tabela de encenação onde a página vai caindo. A troca pela tabela

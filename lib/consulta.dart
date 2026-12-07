@@ -506,8 +506,19 @@ class ResultadoConsulta {
   /// — o lido estava fora do mapa, mas o irmão de mesmo nome está.
   final List<String> codigosForaDoMapa;
 
-  /// Última contagem mais recente entre as linhas somadas.
+  /// `estoque_mestre.ultima_contagem` mais recente entre as linhas somadas.
+  /// Apesar do nome da coluna, é a hora em que a planilha do TOTVS mexeu no
+  /// saldo (todo upload grava ali) — NÃO é contagem física.
   final String? ultimaContagem;
+
+  /// Contagem física mais recente do produto (`inventario_cicli`, o
+  /// histórico que nunca é apagado), em qualquer um dos códigos somados.
+  final String? contagemFisica;
+
+  /// Unidades vendidas que o TOTVS ainda não baixou do saldo
+  /// (`contagem_vendas_aguardando` do dashboard). O [total] ainda as inclui,
+  /// mas elas já saíram da prateleira.
+  final double vendaAguardando;
 
   /// Lotes do produto na lista de vencimentos (`validade_lotes`), já em
   /// ordem de carregamento: validade mais próxima primeiro.
@@ -534,11 +545,46 @@ class ResultadoConsulta {
     this.codigosSemSaldo = const [],
     this.codigosForaDoMapa = const [],
     this.ultimaContagem,
+    this.contagemFisica,
+    this.vendaAguardando = 0,
     this.lotes = const [],
     this.lotesIndisponiveis = false,
     this.doCacheLocal = false,
     this.sincronizadoEm,
   });
+
+  /// O que deve estar na prateleira: o saldo menos a venda que o TOTVS ainda
+  /// não baixou.
+  double get naPrateleira {
+    final e = total - vendaAguardando;
+    return e < 0 ? 0 : e;
+  }
+
+  bool get temVendaAguardando => vendaAguardando > 0;
+
+  /// Mesma consulta com a contagem física e a venda sem baixa acopladas.
+  ResultadoConsulta copiarComContagem({
+    String? contagemFisica,
+    double vendaAguardando = 0,
+  }) =>
+      ResultadoConsulta(
+        codigoLido: codigoLido,
+        nomeProduto: nomeProduto,
+        categoria: categoria,
+        total: total,
+        saldos: saldos,
+        vinculado: vinculado,
+        unidadePad: unidadePad,
+        codigosSemSaldo: codigosSemSaldo,
+        codigosForaDoMapa: codigosForaDoMapa,
+        ultimaContagem: ultimaContagem,
+        contagemFisica: contagemFisica,
+        vendaAguardando: vendaAguardando,
+        lotes: lotes,
+        lotesIndisponiveis: lotesIndisponiveis,
+        doCacheLocal: doCacheLocal,
+        sincronizadoEm: sincronizadoEm,
+      );
 
   /// 'Total pode estar incompleto': código sem vínculo no mapa de produtos.
   bool get avisoNaoVinculado => !vinculado;
@@ -600,6 +646,8 @@ class ResultadoConsulta {
         codigosSemSaldo: codigosSemSaldo,
         codigosForaDoMapa: codigosForaDoMapa,
         ultimaContagem: ultimaContagem,
+        contagemFisica: contagemFisica,
+        vendaAguardando: vendaAguardando,
         lotes: ordenarLotesPorVencimento(lotes),
         lotesIndisponiveis: indisponivel,
         doCacheLocal: doCacheLocal,
@@ -690,6 +738,35 @@ ResultadoConsulta montarResultado({
     doCacheLocal: doCacheLocal,
     sincronizadoEm: sincronizadoEm,
   );
+}
+
+/// A data mais recente de [datas], comparando como data quando dá (o
+/// histórico mistura "2026-12-07 12:10:37" e "2026-12-07T11:04:00.857442",
+/// e como texto o "T" passaria na frente de uma hora mais tarde). Vazias são
+/// ignoradas; null quando não sobra nenhuma.
+String? dataMaisRecente(Iterable<String?> datas) {
+  String? melhor;
+  DateTime? melhorDt;
+  for (final bruto in datas) {
+    final d = (bruto ?? '').trim();
+    if (d.isEmpty) continue;
+    final dt = DateTime.tryParse(d);
+    if (melhor == null) {
+      melhor = d;
+      melhorDt = dt;
+      continue;
+    }
+    if (dt != null && melhorDt != null) {
+      if (dt.isAfter(melhorDt)) {
+        melhor = d;
+        melhorDt = dt;
+      }
+    } else if (d.compareTo(melhor) > 0) {
+      melhor = d;
+      melhorDt = dt;
+    }
+  }
+  return melhor;
 }
 
 /// Formata a quantidade crua para exibição: inteiro sem casas ('604'),

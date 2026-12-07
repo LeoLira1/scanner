@@ -327,12 +327,66 @@ class EstoqueService {
     ResultadoConsulta base, {
     String? nomeMapa,
   }) async {
+    ResultadoConsulta comLotes;
     try {
       final lotes = await _lerLotes(client, [base.nomeProduto, nomeMapa ?? '']);
-      return base.copiarComLotes(lotes);
+      comLotes = base.copiarComLotes(lotes);
     } catch (_) {
-      return base.copiarComLotes(const [], indisponivel: true);
+      comLotes = base.copiarComLotes(const [], indisponivel: true);
     }
+    return _comContagem(client, comLotes);
+  }
+
+  /// Acopla a última contagem física e a venda que o TOTVS ainda não baixou.
+  /// Os dois são extras: tabela ausente (banco antigo, espelho ainda sem
+  /// elas) ou erro de leitura deixam o saldo aparecer como antes.
+  Future<ResultadoConsulta> _comContagem(
+    LibsqlClient client,
+    ResultadoConsulta base,
+  ) async {
+    final codigos = <String>{
+      for (final s in base.saldos) normalizarCodigo(s.codigo) ?? '',
+      for (final c in base.codigosSemSaldo) normalizarCodigo(c) ?? '',
+      normalizarCodigo(base.codigoLido) ?? '',
+    }..remove('');
+    if (codigos.isEmpty) return base;
+    final lista = codigos.toList();
+    final marcadores = List.filled(lista.length, '?').join(', ');
+
+    var venda = 0.0;
+    try {
+      final stmt = await client.prepare(
+        'SELECT vendido FROM contagem_vendas_aguardando '
+        'WHERE UPPER(TRIM(codigo)) IN ($marcadores)',
+      );
+      for (final r in await stmt.query(positional: lista)) {
+        final v = _numero(r['vendido']);
+        if (v > 0) venda += v;
+      }
+    } catch (_) {
+      venda = 0;
+    }
+
+    String? fisica;
+    try {
+      final stmt = await client.prepare(
+        'SELECT contado_em, data_contagem FROM inventario_cicli '
+        'WHERE UPPER(TRIM(produto_id)) IN ($marcadores)',
+      );
+      fisica = dataMaisRecente([
+        for (final r in await stmt.query(positional: lista))
+          _texto(r['contado_em']).trim().isNotEmpty
+              ? _texto(r['contado_em'])
+              : _texto(r['data_contagem']),
+      ]);
+    } catch (_) {
+      fisica = null;
+    }
+
+    return base.copiarComContagem(
+      contagemFisica: fisica,
+      vendaAguardando: venda,
+    );
   }
 
   /// Lotes de `validade_lotes` que pertencem ao produto.

@@ -636,4 +636,39 @@ void main() {
       expect(destacarBusca('BORAL', ''), const [TrechoNome('BORAL')]);
     });
   });
+
+  group('dataMaisRecente', () {
+    test('compara como data, não como texto, com formatos misturados', () {
+      expect(
+        dataMaisRecente([
+          '2026-12-07T11:04:00.857442',
+          '2026-12-07 12:10:37',
+          '',
+          null,
+        ]),
+        '2026-12-07 12:10:37',
+      );
+    });
+    test('nada legível = null', () {
+      expect(dataMaisRecente(['', null, '  ']), isNull);
+    });
+  });
+
+  test('naPrateleira = total − venda sem baixa, nunca negativo', () {
+    const l = CodigoSaldo(codigo: '1', produto: 'X', qtdSistema: 86);
+    final base = montarResultado(
+      codigoLido: '1',
+      linhas: const [l],
+      codigosVinculados: const [],
+    );
+    expect(base.temVendaAguardando, isFalse);
+    expect(base.copiarComContagem(vendaAguardando: 60).naPrateleira, 26);
+    expect(base.copiarComContagem(vendaAguardando: 90).naPrateleira, 0);
+    // copiarComLotes preserva a contagem.
+    final c = base
+        .copiarComContagem(contagemFisica: '2026-12-07', vendaAguardando: 5)
+        .copiarComLotes(const []);
+    expect(c.vendaAguardando, 5);
+    expect(c.contagemFisica, '2026-12-07');
+  });
 }
