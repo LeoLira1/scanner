@@ -4,7 +4,10 @@ on:
   push:
     branches:
       - main
-      - "claude/scanner-qr-barcode-app-9ld9nu"
+      # Qualquer branch de trabalho gera APK para testar antes do merge —
+      # antes só valia uma branch fixa, e as demais passavam em branco.
+      - "claude/**"
+      - "ccr-**"
   workflow_dispatch:
 
 jobs:
@@ -24,9 +27,15 @@ jobs:
           java-version: '17'
 
       - name: Setup Flutter (stable)
+        # Versão fixa: o "stable" solto subiu para 3.50.0, que marca
+        # package:flutter/material.dart como obsoleto (troca por
+        # material_ui) e o flutter analyze passou a falhar em todos os
+        # arquivos. 3.47.2 é a do último APK verde (#27). Subir de versão
+        # aqui é decisão explícita, junto com a migração dos imports.
         uses: subosito/flutter-action@v2
         with:
           channel: 'stable'
+          flutter-version: '3.47.2'
           cache: true
 
       - name: Scaffold Android project structure
@@ -50,6 +59,13 @@ jobs:
           # ambas no manifesto principal; sem elas o DNS falha em release.
           grep -q 'android.permission.INTERNET' "$MANIFEST" || \
             sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>\n    <application|' \
+              "$MANIFEST"
+
+          # Câmera para as fotos de produto (image_picker). O mobile_scanner
+          # já declara CAMERA via manifest merge; aqui fica explícito para
+          # não depender disso.
+          grep -q 'android.permission.CAMERA' "$MANIFEST" || \
+            sed -i 's|<application|<uses-permission android:name="android.permission.CAMERA"/>\n    <application|' \
               "$MANIFEST"
 
           cp -r /tmp/scaffold/android .
@@ -79,7 +95,15 @@ jobs:
           path: build/app/outputs/flutter-apk/app-release.apk
           retention-days: 30
 
+      # Release só nas branches de integração — hoje os PRs são mesclados
+      # em claude/scanner-qr-barcode-app-9ld9nu, que é o trunk de fato
+      # (a main está parada no PR #3). Numa branch de trabalho o APK fica
+      # só no artifact acima: publicar cada push como "latest" faria quem
+      # baixa pela página de releases pegar código ainda não revisado.
       - name: Create GitHub Release
+        if: >-
+          github.ref == 'refs/heads/main' ||
+          github.ref == 'refs/heads/claude/scanner-qr-barcode-app-9ld9nu'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: "build-${{ github.run_number }}"

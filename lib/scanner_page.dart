@@ -18,12 +18,23 @@ class ScannerPage extends StatefulWidget {
 
 class _ScannerPageState extends State<ScannerPage> {
   final MobileScannerController _controller = MobileScannerController(
-    // Timeout entre detecções: evita rajada de leituras iguais enquanto a
-    // câmera continua apontada para o mesmo QR.
-    detectionTimeoutMs: 700,
+    // Timeout curto entre detecções: a rajada de leituras iguais já é barrada
+    // pelo cooldown de 3 s por código em _aoDetectar, então aqui vale priorizar
+    // a resposta rápida ao apontar a câmera.
+    detectionTimeoutMs: 150,
+    // Só os formatos que o app usa — reduz o trabalho do ML Kit por frame.
+    formats: const [
+      BarcodeFormat.qrCode,
+      BarcodeFormat.code128,
+      BarcodeFormat.ean13,
+    ],
+    // Aproxima sozinho quando o código está pequeno/distante no frame.
+    autoZoom: true,
+    cameraResolution: const Size(1280, 720),
   );
 
   bool    _consultando = false;
+  bool    _lido        = false;
   String? _erro;
 
   // Cooldown do último código lido: o mesmo QR só reconsulta depois de uns
@@ -57,8 +68,16 @@ class _ScannerPageState extends State<ScannerPage> {
     _ultimaLeitura = agora;
 
     setState(() {
+      _lido = true;
+      _erro = null;
+    });
+
+    await Future.delayed(const Duration(milliseconds: 500));
+    if (!mounted) return;
+
+    setState(() {
+      _lido        = false;
       _consultando = true;
-      _erro        = null;
     });
 
     ResultadoConsulta? resultado;
@@ -157,6 +176,16 @@ class _ScannerPageState extends State<ScannerPage> {
             ),
           ),
 
+          // Ícone de confirmação quando o QR é lido.
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 200),
+            child: _lido
+                ? const IgnorePointer(
+                    child: Center(child: _IconeConfirmacao()),
+                  )
+                : const SizedBox.shrink(),
+          ),
+
           // Rodapé: status/erro + atalho para a digitação manual.
           Align(
             alignment: Alignment.bottomCenter,
@@ -225,6 +254,59 @@ class _Faixa extends StatelessWidget {
         texto,
         textAlign: TextAlign.center,
         style: TemaCamda.textoStyle(tamanho: 13, cor: cor, altura: 1.4),
+      ),
+    );
+  }
+}
+
+class _IconeConfirmacao extends StatefulWidget {
+  const _IconeConfirmacao();
+
+  @override
+  State<_IconeConfirmacao> createState() => _IconeConfirmacaoState();
+}
+
+class _IconeConfirmacaoState extends State<_IconeConfirmacao>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ac;
+  late final Animation<double> _escala;
+
+  @override
+  void initState() {
+    super.initState();
+    _ac = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 350),
+    );
+    _escala = CurvedAnimation(parent: _ac, curve: Curves.elasticOut);
+    _ac.forward();
+  }
+
+  @override
+  void dispose() {
+    _ac.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ScaleTransition(
+      scale: _escala,
+      child: Container(
+        width: 110,
+        height: 110,
+        decoration: BoxDecoration(
+          color: TemaCamda.verde,
+          borderRadius: BorderRadius.circular(28),
+          boxShadow: [
+            BoxShadow(
+              color: TemaCamda.verde.withValues(alpha: 0.45),
+              blurRadius: 30,
+              spreadRadius: 6,
+            ),
+          ],
+        ),
+        child: const Icon(Icons.check_rounded, color: Colors.white, size: 66),
       ),
     );
   }
