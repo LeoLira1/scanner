@@ -490,6 +490,14 @@ class _Cartao extends StatelessWidget {
           const SizedBox(height: 30),
           _Leitura(total: r.total),
 
+          // Venda que o TOTVS ainda não baixou: o número grande continua
+          // sendo o saldo do sistema, e esta linha diz quanto deve estar na
+          // prateleira. Some sozinha quando a baixa chega.
+          if (r.temVendaAguardando) ...[
+            const SizedBox(height: 10),
+            _VendaSemBaixa(resultado: r),
+          ],
+
           // Logo abaixo do número, no lugar onde antes ficavam os avisos de
           // unidade: o lote que deve sair primeiro (FEFO), vindo da lista de
           // vencimentos. É a informação que o Leo usa de pé, na hora de
@@ -505,11 +513,25 @@ class _Cartao extends StatelessWidget {
           const SizedBox(height: 18),
           _CodigosSomados(resultado: r),
 
-          // 4. Data da última contagem
+          // 4. Última contagem FÍSICA (histórico do inventário cíclico) e,
+          //    à parte, a hora em que a planilha do TOTVS mexeu no saldo —
+          //    antes as duas apareciam juntas como "última contagem".
+          const SizedBox(height: 14),
+          Text(
+            (r.contagemFisica ?? '').isNotEmpty
+                ? 'última contagem · ${_formatarData(r.contagemFisica!)}'
+                : 'última contagem · nunca contado',
+            textAlign: TextAlign.center,
+            style: TemaCamda.numeroStyle(
+              tamanho: 11.5,
+              cor: TemaCamda.textoFraco,
+            ),
+          ),
           if ((r.ultimaContagem ?? '').isNotEmpty) ...[
-            const SizedBox(height: 14),
+            const SizedBox(height: 4),
             Text(
-              'última contagem · ${_formatarData(r.ultimaContagem!)}',
+              'saldo do TOTVS · ${_formatarData(r.ultimaContagem!)}',
+              textAlign: TextAlign.center,
               style: TemaCamda.numeroStyle(
                 tamanho: 11.5,
                 cor: TemaCamda.textoFraco,
@@ -572,6 +594,49 @@ class _Cartao extends StatelessWidget {
 
 /// O número — cru, sem unidade colada e sem conversão, enquanto a unidade
 /// real de qtd_sistema não for confirmada no banco (Passo 0).
+/// "vendeu 60 · TOTVS ainda não baixou · na prateleira: 26".
+class _VendaSemBaixa extends StatelessWidget {
+  const _VendaSemBaixa({required this.resultado});
+
+  final ResultadoConsulta resultado;
+
+  @override
+  Widget build(BuildContext context) {
+    final r = resultado;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: TemaCamda.laranja.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: TemaCamda.laranja.withValues(alpha: 0.45)),
+      ),
+      child: Column(
+        children: [
+          Text(
+            'na prateleira: ${formatarQuantidade(r.naPrateleira)}',
+            textAlign: TextAlign.center,
+            style: TemaCamda.numeroStyle(
+              tamanho: 20,
+              negrito: true,
+              cor: TemaCamda.laranja,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'vendeu ${formatarQuantidade(r.vendaAguardando)} · '
+            'TOTVS ainda não baixou',
+            textAlign: TextAlign.center,
+            style: TemaCamda.numeroStyle(
+              tamanho: 11.5,
+              cor: TemaCamda.laranja,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _Leitura extends StatelessWidget {
   const _Leitura({required this.total});
 

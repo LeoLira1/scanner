@@ -37,8 +37,10 @@ void main() {
     expect(find.text('604'), findsOneWidget);
     expect(find.text('254185 (201) + US254185 (403)'), findsOneWidget);
     expect(find.text('códigos somados'), findsOneWidget);
-    // Última contagem mais recente do grupo.
-    expect(find.textContaining('28/07/2026'), findsOneWidget);
+    // Hora do saldo do TOTVS mais recente do grupo (ultima_contagem do
+    // mestre) — e sem histórico físico, "nunca contado".
+    expect(find.textContaining('saldo do TOTVS · 28/07/2026'), findsOneWidget);
+    expect(find.text('última contagem · nunca contado'), findsOneWidget);
   });
 
   testWidgets(
@@ -360,5 +362,45 @@ void main() {
       expect(find.text('L-SEGUNDO'), findsOneWidget);
       expect(find.text('adicionar foto'), findsNothing);
     });
+  });
+
+  testWidgets('venda sem baixa: mostra quanto deve estar na prateleira',
+      (tester) async {
+    const belyan = CodigoSaldo(
+      codigo: '276743',
+      produto: 'FUNGICIDA BELYAN 5L',
+      categoria: 'FUNGICIDAS',
+      qtdSistema: 86,
+      ultimaContagem: '2026-12-07 11:31:12',
+    );
+    final r = montarResultado(
+      codigoLido: '276743',
+      linhas: const [belyan],
+      codigosVinculados: const [],
+    ).copiarComContagem(
+      contagemFisica: '2026-12-07 12:10:37',
+      vendaAguardando: 60,
+    );
+
+    await tester.pumpWidget(_envolver(r));
+    await tester.pumpAndSettle();
+
+    expect(find.text('86'), findsOneWidget);
+    expect(find.text('na prateleira: 26'), findsOneWidget);
+    expect(find.text('vendeu 60 · TOTVS ainda não baixou'), findsOneWidget);
+    expect(find.textContaining('última contagem · 07/12/2026'), findsOneWidget);
+    expect(find.textContaining('saldo do TOTVS · 07/12/2026'), findsOneWidget);
+  });
+
+  testWidgets('sem venda pendente não aparece a faixa laranja',
+      (tester) async {
+    final r = montarResultado(
+      codigoLido: 'US254185',
+      linhas: const [linha201, linha403],
+      codigosVinculados: const ['254185', 'US254185'],
+    );
+    await tester.pumpWidget(_envolver(r));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('na prateleira'), findsNothing);
   });
 }
