@@ -434,6 +434,25 @@ class _Busca extends StatelessWidget {
                         tamanho: 15,
                         cor: const Color(0xFF3A4048),
                       ),
+                      // X para apagar tudo de uma vez, em vez de letra por
+                      // letra. Um espaço vazio do mesmo tamanho do outro
+                      // lado mantém o texto centralizado.
+                      prefixIcon: valor.text.isEmpty || consultando
+                          ? null
+                          : const SizedBox(width: 48),
+                      suffixIcon: valor.text.isEmpty || consultando
+                          ? null
+                          : IconButton(
+                              tooltip: 'Apagar',
+                              icon: const Icon(
+                                Icons.close_rounded,
+                                color: TemaCamda.textoFraco,
+                              ),
+                              onPressed: () {
+                                codigoCtrl.clear();
+                                foco.requestFocus();
+                              },
+                            ),
                       filled: true,
                       fillColor: TemaCamda.card,
                       border: OutlineInputBorder(
